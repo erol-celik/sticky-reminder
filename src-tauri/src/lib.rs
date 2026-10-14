@@ -70,6 +70,12 @@ fn delete_task(db: State<Db>, id: String) -> Res<()> {
     with_conn(&db, |c| store::delete(c, &id, now_ms()))
 }
 
+/// Sürükle-bırak sonrası bir bölümün yeni sırası; `moved` sürüklenen görevdir.
+#[tauri::command]
+fn move_task(db: State<Db>, ordered_ids: Vec<String>, moved: String) -> Res<()> {
+    with_conn(&db, |c| store::move_task(c, &ordered_ids, &moved, now_ms()))
+}
+
 #[tauri::command]
 fn pending_count(db: State<Db>) -> Res<i64> {
     with_conn(&db, store::pending_count)
@@ -220,6 +226,7 @@ pub fn run() {
             add_task,
             update_task,
             delete_task,
+            move_task,
             pending_count,
             autostart_status,
             set_autostart,

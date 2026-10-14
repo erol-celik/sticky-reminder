@@ -59,6 +59,58 @@ class TaskLogicTest {
         assertEquals(listOf("günlük", "önce", "sonra", "tarihsiz", "bitti"), titles(tasks))
     }
 
+    private fun at(r: TaskRow, position: Double?) = r.copy(position = position)
+
+    @Test
+    fun elleSiraliGorevlerSiralanmamislarinOnuneGecer() {
+        val tarihli = patch(row("tarihli"), TaskPatch(deadline = "01.12.2026 10:00"))
+        val eski = row("eski")
+        val yeni = at(row("yeni"), -1.0)
+        assertEquals(listOf("yeni", "tarihli", "eski"), titles(list(listOf(eski, tarihli, yeni))))
+    }
+
+    @Test
+    fun elleSiraDeadlineiGecer() {
+        val gec = at(patch(row("gec"), TaskPatch(deadline = "20.12.2026 10:00")), 1.0)
+        val erken = at(patch(row("erken"), TaskPatch(deadline = "01.12.2026 10:00")), 2.0)
+        assertEquals(listOf("gec", "erken"), titles(list(listOf(erken, gec))))
+    }
+
+    @Test
+    fun yeniGorevEnUsteGirer() {
+        assertEquals(-1.0, TaskLogic.topPosition(null), 0.0)
+        assertEquals(-1.0, TaskLogic.topPosition(5.0), 0.0)
+        assertEquals(-4.0, TaskLogic.topPosition(-3.0), 0.0)
+    }
+
+    @Test
+    fun planMoveSirasizBolumdeHepsiniNumaralar() {
+        val plan = TaskLogic.planMove(listOf("a" to 1.0, "b" to null, "c" to 3.0), "b")
+        assertEquals(listOf("a" to 1.0, "b" to 2.0, "c" to 3.0), plan)
+    }
+
+    @Test
+    fun planMoveKomsularinOrtasinaTekGorevKoyar() {
+        assertEquals(
+            listOf("x" to 1.5),
+            TaskLogic.planMove(listOf("a" to 1.0, "x" to 9.0, "b" to 2.0), "x"),
+        )
+    }
+
+    @Test
+    fun planMoveUclardaKomsudanBirOteyeKoyar() {
+        assertEquals(listOf("x" to 0.0), TaskLogic.planMove(listOf("x" to 5.0, "a" to 1.0), "x"))
+        assertEquals(listOf("x" to 2.0), TaskLogic.planMove(listOf("a" to 1.0, "x" to -4.0), "x"))
+        assertTrue(TaskLogic.planMove(listOf("x" to 1.0), "x").isEmpty())
+    }
+
+    @Test
+    fun planMoveSikisincaYenidenNumaralar() {
+        val plan = TaskLogic.planMove(listOf("a" to 1.0, "x" to 7.0, "b" to 1.0), "x")
+        assertEquals(3, plan.size)
+        assertEquals("x" to 2.0, plan[1])
+    }
+
     @Test
     fun okunamayanDeadlineMetniKorunurVeSondaSiralanir() {
         val a = patch(row("yarın yap"), TaskPatch(deadline = "yarın akşam"))

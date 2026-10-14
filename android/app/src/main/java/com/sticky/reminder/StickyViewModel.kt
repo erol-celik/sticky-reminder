@@ -82,6 +82,9 @@ class StickyViewModel(private val app: Application) : AndroidViewModel(app) {
     fun update(id: String, patch: TaskPatch) = execute { store.update(id, patch) }
     fun delete(id: String) = execute { store.delete(id) }
 
+    /** Sürükle-bırak sonrası bir bölümün yeni sırası; [moved] sürüklenen görevdir. */
+    fun move(orderedIds: List<String>, moved: String) = execute { store.move(orderedIds, moved) }
+
     /** Değişikliği uygular, listeyi yeniler, ardından (giriş yapılmışsa) senkron planlar. */
     private fun execute(syncAfter: Boolean = true, change: () -> Unit) {
         viewModelScope.launch(dispatcher) {

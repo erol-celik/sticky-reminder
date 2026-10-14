@@ -4,7 +4,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +96,9 @@ import java.util.TimeZone
 
 private const val REFRESH_MS = 60_000L
 private const val EDIT_SAVE_DELAY_MS = 700L
+private const val SETTLE_TIMEOUT_MS = 2_000L
+private const val AUTOSCROLL_EDGE_PX = 72f
+private const val AUTOSCROLL_STEP_PX = 16f
 
 /** Android'in kendi "widget'ı ekle" penceresini açar; kullanıcı tek dokunuşla onaylar. */
 private fun requestPinWidget(context: Context) {
@@ -149,11 +163,36 @@ fun StickyApp(vm: StickyViewModel) {
         }
         val activeTag = filterTag?.takeIf { it in allTags }
         val visible = if (activeTag == null) state.tasks else state.tasks.filter { activeTag in it.tags }
-        val recurring = visible.filter { it.recurring }
-        val open = visible.filter { !it.recurring && !it.done }
+        val recurringAll = visible.filter { it.recurring }
+        val openAll = visible.filter { !it.recurring && !it.done }
         val done = visible.filter { !it.recurring && it.done }
 
-        val taskItem: @Composable (Task) -> Unit = { t ->
+        // Basılı tutup taşıma: sürüklenen bölüm geçici yerel sırayla gösterilir.
+        val listState = rememberLazyListState()
+        val reorder = remember(listState) { DragReorder(listState) }
+        val recurring = reorder.arranged(recurringAll)
+        val open = reorder.arranged(openAll)
+        // Bırakınca yeni sıra kayda geçene kadar yerel sıra korunur; kayıt gelince ya da gelmezse bırakılır.
+        LaunchedEffect(recurringAll, openAll, reorder.dragId) {
+            reorder.settle(listOf(recurringAll.map { it.id }, openAll.map { it.id }))
+        }
+        LaunchedEffect(reorder.dragId, reorder.order) {
+            if (reorder.dragId == null && reorder.order != null) {
+                delay(SETTLE_TIMEOUT_MS)
+                reorder.drop()
+            }
+        }
+        LaunchedEffect(reorder.dragId) {
+            while (reorder.dragId != null) {
+                reorder.autoScroll()
+                delay(16)
+            }
+        }
+
+        val taskItem: @Composable LazyItemScope.(Task, List<Task>) -> Unit = { t, section ->
+            val sectionIds = section.map { it.id }
+            val canDrag = activeTag == null && !t.done && section.size > 1 && editingId != t.id
+            val dragging = reorder.dragId == t.id
             TaskItem(
                 task = t,
                 editing = editingId == t.id,
@@ -164,6 +203,18 @@ fun StickyApp(vm: StickyViewModel) {
                     vm.delete(t.id)
                 },
                 onPatch = { vm.update(t.id, it) },
+                modifier = if (dragging) Modifier else Modifier.animateItem(),
+                dragging = dragging,
+                drag = if (canDrag) {
+                    TaskDrag(
+                        translation = { reorder.translation(t.id) },
+                        onStart = { reorder.start(t.id, sectionIds) },
+                        onDrag = { reorder.drag(it) },
+                        onEnd = { commit -> reorder.end(commit)?.let { (ids, moved) -> vm.move(ids, moved) } },
+                    )
+                } else {
+                    null
+                },
             )
         }
 
@@ -202,11 +253,11 @@ fun StickyApp(vm: StickyViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Sticky", color = StickyColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text("Sticky", color = StickyColors.BarInk, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 if (canPinWidget) {
                     Text(
                         "Ana ekrana ekle",
-                        color = StickyColors.Accent,
+                        color = StickyColors.BarInk,
                         fontSize = 13.sp,
                         modifier = Modifier.clickable { requestPinWidget(context) }.padding(4.dp),
                     )
@@ -242,20 +293,20 @@ fun StickyApp(vm: StickyViewModel) {
                 }
             }
 
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            LazyColumn(Modifier.weight(1f).padding(horizontal = 8.dp), state = listState) {
                 if (recurring.isNotEmpty()) {
                     item(key = "h-rec") { SectionTitle("TEKRARLAYAN") }
-                    items(recurring, key = { it.id }) { taskItem(it) }
+                    items(recurring, key = { it.id }) { taskItem(it, recurring) }
                 }
                 if (open.isNotEmpty()) {
                     if (recurring.isNotEmpty()) item(key = "h-open") { SectionTitle("GÖREVLER") }
-                    items(open, key = { it.id }) { taskItem(it) }
+                    items(open, key = { it.id }) { taskItem(it, open) }
                 }
                 if (done.isNotEmpty()) {
                     item(key = "h-done") {
                         SectionTitle("${if (doneOpen) "▾" else "▸"} YAPILANLAR (${done.size})") { doneOpen = !doneOpen }
                     }
-                    if (doneOpen) items(done, key = { it.id }) { taskItem(it) }
+                    if (doneOpen) items(done, key = { it.id }) { taskItem(it, done) }
                 }
                 if (visible.isEmpty()) {
                     item(key = "empty") {
@@ -281,13 +332,13 @@ fun StickyApp(vm: StickyViewModel) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         if (state.pending > 0) "Bekleyen: ${state.pending}" else "Bekleyen yok",
-                        color = StickyColors.Accent,
+                        color = StickyColors.BarInk,
                         fontSize = 13.sp,
                     )
                     val (statusText, isError) = syncStatus(sync)
                     Text(
                         statusText,
-                        color = if (isError) StickyColors.Danger else StickyColors.Muted,
+                        color = if (isError) StickyColors.BarError else StickyColors.BarMuted,
                         fontSize = 11.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -296,7 +347,7 @@ fun StickyApp(vm: StickyViewModel) {
                 if (sync.signedIn) {
                     Text(
                         "Çıkış",
-                        color = StickyColors.Muted,
+                        color = StickyColors.BarMuted,
                         fontSize = 12.sp,
                         textDecoration = TextDecoration.Underline,
                         modifier = Modifier.clickable { confirmSignOut = true }.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -357,6 +408,14 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** Bir görevin basılı tutup taşıma bağlantıları; taşınamıyorsa görev bunu almaz. */
+private class TaskDrag(
+    val translation: () -> Float,
+    val onStart: () -> Boolean,
+    val onDrag: (Float) -> Unit,
+    val onEnd: (Boolean) -> Unit,
+)
+
 @Composable
 private fun TaskItem(
     task: Task,
@@ -365,14 +424,53 @@ private fun TaskItem(
     onDone: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onPatch: (TaskPatch) -> Unit,
+    modifier: Modifier = Modifier,
+    dragging: Boolean = false,
+    drag: TaskDrag? = null,
 ) {
     val key = task.deadlineKey
     val overdue = !task.done && key != null && key < nowNaive()
     val unreadable = task.deadline.isNotEmpty() && key == null
+    val haptic = LocalHapticFeedback.current
+    val currentDrag by rememberUpdatedState(drag)
 
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer {
+                if (dragging) {
+                    translationY = currentDrag?.translation?.invoke() ?: 0f
+                    shadowElevation = 12.dp.toPx()
+                    alpha = 0.96f
+                    shape = RoundedCornerShape(3.dp)
+                    clip = false
+                }
+            }
+            .pointerInput(task.id, drag != null) {
+                if (drag == null) return@pointerInput
+                var active = false
+                detectDragGesturesAfterLongPress(
+                    onDragStart = {
+                        active = currentDrag?.onStart?.invoke() == true
+                        if (active) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onDrag = { change, amount ->
+                        if (active) {
+                            change.consume()
+                            currentDrag?.onDrag?.invoke(amount.y)
+                        }
+                    },
+                    onDragEnd = {
+                        if (active) currentDrag?.onEnd?.invoke(true)
+                        active = false
+                    },
+                    onDragCancel = {
+                        if (active) currentDrag?.onEnd?.invoke(false)
+                        active = false
+                    },
+                )
+            }
             .padding(bottom = 4.dp)
             .clip(RoundedCornerShape(3.dp))
             .background(Color.White.copy(alpha = 0.72f))
@@ -470,16 +568,20 @@ private fun Editor(task: Task, onPatch: (TaskPatch) -> Unit) {
             Chip("Her hafta", current == "weekly") { onPatch(TaskPatch(recurring = true, recurrence = "weekly")) }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 2.dp)) {
-            TASK_COLORS.forEach { name ->
-                Box(
-                    Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(taskColor(name))
-                        .border(2.dp, if (task.color == name) StickyColors.Ink else Color.Transparent, CircleShape)
-                        .clickable { onPatch(TaskPatch(color = name)) },
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
+            TASK_COLORS.chunked(7).forEach { rowColors ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowColors.forEach { name ->
+                        Box(
+                            Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(taskColor(name))
+                                .border(2.dp, if (task.color == name) StickyColors.Ink else Color.Transparent, CircleShape)
+                                .clickable { onPatch(TaskPatch(color = name)) },
+                        )
+                    }
+                }
             }
         }
     }
@@ -529,4 +631,114 @@ internal fun StickyField(
             }
         },
     )
+}
+
+/**
+ * Basılı tutup taşıma durumu. Sürüklenen öğe, parmağın görüntü alanındaki konumunu izler
+ * (`startOffset + total`); liste yeniden sıralansa ya da kaysa da çizim kayması buna göre
+ * her karede yeniden hesaplanır.
+ */
+private class DragReorder(private val listState: LazyListState) {
+    var dragId by mutableStateOf<String?>(null)
+        private set
+
+    /** Sürüklenen bölümün geçici sırası (görev kimlikleri); kayıt gelene kadar korunur. */
+    var order by mutableStateOf<List<String>?>(null)
+        private set
+
+    private var original = emptyList<String>()
+    private var startOffset = 0f
+    private var total by mutableFloatStateOf(0f)
+
+    /** [section]'ı geçici sıraya göre dizer; sıra başka bir bölüme aitse olduğu gibi döner. */
+    fun arranged(section: List<Task>): List<Task> {
+        val o = order ?: return section
+        if (o.size != section.size || o.toSet() != section.map { it.id }.toSet()) return section
+        val byId = section.associateBy { it.id }
+        return o.map { byId.getValue(it) }
+    }
+
+    /** Sürüklenen öğenin çizim kayması (px). */
+    fun translation(id: String): Float {
+        if (dragId != id) return 0f
+        val current = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.offset ?: return total
+        return startOffset + total - current
+    }
+
+    fun start(id: String, section: List<String>): Boolean {
+        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id } ?: return false
+        dragId = id
+        original = section
+        order = section
+        startOffset = info.offset.toFloat()
+        total = 0f
+        return true
+    }
+
+    fun drag(dy: Float) {
+        total += dy
+        reorderIfNeeded()
+    }
+
+    /** Öğe görüntü alanının kenarına yaklaşınca listeyi kaydırır; sürükleme boyunca döngüyle çağrılır. */
+    suspend fun autoScroll() {
+        val id = dragId ?: return
+        val info = listState.layoutInfo
+        val me = info.visibleItemsInfo.firstOrNull { it.key == id } ?: return
+        val top = startOffset + total
+        val bottom = top + me.size
+        val delta = when {
+            top < info.viewportStartOffset + AUTOSCROLL_EDGE_PX -> -AUTOSCROLL_STEP_PX
+            bottom > info.viewportEndOffset - AUTOSCROLL_EDGE_PX -> AUTOSCROLL_STEP_PX
+            else -> 0f
+        }
+        if (delta != 0f) {
+            listState.scrollBy(delta)
+            reorderIfNeeded()
+        }
+    }
+
+    private fun reorderIfNeeded() {
+        val id = dragId ?: return
+        val current = order ?: return
+        val infos = listState.layoutInfo.visibleItemsInfo
+        // Önceki yer değiştirme henüz yerleşmediyse bekle: eski ölçüler yanıltır.
+        val visible = infos.map { it.key }.filter { it in current }
+        if (visible != current.filter { it in visible }) return
+        val me = infos.firstOrNull { it.key == id } ?: return
+        val center = startOffset + total + me.size / 2f
+        val index = current.indexOf(id)
+        val below = current.getOrNull(index + 1)?.let { k -> infos.firstOrNull { it.key == k } }
+        val above = current.getOrNull(index - 1)?.let { k -> infos.firstOrNull { it.key == k } }
+        val target = when {
+            below != null && center > below.offset + below.size / 2f -> index + 1
+            above != null && center < above.offset + above.size / 2f -> index - 1
+            else -> return
+        }
+        order = current.toMutableList().apply {
+            removeAt(index)
+            add(target, id)
+        }
+    }
+
+    /**
+     * Sürüklemeyi bitirir. Sıra değiştiyse (kimlikler, sürüklenen) çifti döner; geçici sıra kayıt
+     * görünene kadar korunur. Değişmediyse ya da iptalde geçici sıra hemen bırakılır.
+     */
+    fun end(commit: Boolean): Pair<List<String>, String>? {
+        val id = dragId ?: return null
+        val result = order?.takeIf { commit && it != original }?.let { it to id }
+        dragId = null
+        if (result == null) order = null
+        return result
+    }
+
+    /** Kayıt listeye yansıdıysa geçici sırayı bırakır. */
+    fun settle(sections: List<List<String>>) {
+        if (dragId == null && order != null && order in sections) order = null
+    }
+
+    fun drop() {
+        if (dragId == null) order = null
+    }
 }

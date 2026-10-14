@@ -3,6 +3,7 @@ package com.sticky.reminder
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
@@ -83,10 +84,12 @@ class StickyWidget : GlanceAppWidget() {
             // Glance oturumu açıkken provideGlance yeniden çağrılmaz; veri akıştan okunur ki
             // açık oturum da yeni listeyi göstersin.
             val tasks by WidgetData.tasks.collectAsState()
-            Content(
-                recurring = tasks.filter { it.recurring },
-                open = tasks.filter { !it.recurring && !it.done },
-            )
+            CompositionLocalProvider(LocalStickyPalette provides SandPalette) {
+                Content(
+                    recurring = tasks.filter { it.recurring },
+                    open = tasks.filter { !it.recurring && !it.done },
+                )
+            }
         }
     }
 
@@ -103,12 +106,12 @@ class StickyWidget : GlanceAppWidget() {
                 Text(
                     "Sticky",
                     modifier = GlanceModifier.defaultWeight().clickable(openApp),
-                    style = TextStyle(color = color(StickyColors.Accent), fontSize = 17.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = color(StickyColors.BarInk), fontSize = 17.sp, fontWeight = FontWeight.Medium),
                 )
                 Text(
                     "+",
                     modifier = GlanceModifier.padding(horizontal = 14.dp).clickable(openQuickAdd),
-                    style = TextStyle(color = color(StickyColors.Accent), fontSize = 26.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = color(StickyColors.BarInk), fontSize = 26.sp, fontWeight = FontWeight.Medium),
                 )
             }
 

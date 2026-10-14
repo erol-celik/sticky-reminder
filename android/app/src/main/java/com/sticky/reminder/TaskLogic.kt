@@ -18,6 +18,8 @@ data class TaskRow(
     val done: Boolean = false,
     val doneAt: Long? = null,
     val updatedAt: Long,
+    /** Elle verilen sıra (küçük olan üstte); null ise otomatik sıra. */
+    val position: Double? = null,
 )
 
 /** Arayüze giden görev. `done` etkin değerdir; `deadlineKey` yazılan metnin okunabilen hâlidir. */
@@ -34,6 +36,7 @@ data class Task(
     val done: Boolean,
     val doneAt: Long?,
     val updatedAt: Long,
+    val position: Double?,
 )
 
 data class NewTask(
@@ -88,6 +91,7 @@ object TaskLogic {
         done = effectiveDone(row, nowMs, utcOffsetMin),
         doneAt = row.doneAt,
         updatedAt = row.updatedAt,
+        position = row.position,
     )
 
     private fun rank(t: Task) = when {
@@ -108,17 +112,58 @@ object TaskLogic {
     }
 
     /**
-     * Sıra: tekrarlayanlar (ekleme sırasıyla), açık görevler (deadline'a göre, deadline'sızlar
-     * ve okunamayanlar sonda), yapılanlar (en yeni üstte). Girdi ekleme sırasında gelmelidir.
+     * Elle sıra verilmiş görevler (küçük `position` üstte) önce gelir; verilmemişler onların
+     * arkasında [fallback] kuralıyla sıralanır.
+     */
+    private fun byPosition(a: Task, b: Task, fallback: () -> Int): Int {
+        val x = a.position
+        val y = b.position
+        return when {
+            x != null && y != null -> x.compareTo(y)
+            x != null -> -1
+            y != null -> 1
+            else -> fallback()
+        }
+    }
+
+    /**
+     * Sıra: tekrarlayanlar ve açık görevler elle sırayla (verilmemişlerde açıkta deadline'a göre,
+     * deadline'sızlar ve okunamayanlar sonda, tekrarlayanda ekleme sırası), yapılanlar (en yeni
+     * üstte). Girdi ekleme sırasında gelmelidir.
      */
     fun sorted(tasks: List<Task>): List<Task> = tasks.sortedWith { a, b ->
         val byRank = rank(a).compareTo(rank(b))
         when {
             byRank != 0 -> byRank
-            rank(a) == 1 -> byDeadline(a, b)
+            rank(a) == 1 -> byPosition(a, b) { byDeadline(a, b) }
             rank(a) == 2 -> compareValues(b.doneAt, a.doneAt)
-            else -> 0
+            else -> byPosition(a, b) { 0 }
         }
+    }
+
+    /** Yeni görev kendi bölümünün en üstüne girer: mevcut en küçük sıranın da üstüne. */
+    fun topPosition(minExisting: Double?): Double = minOf(minExisting ?: 0.0, 0.0) - 1.0
+
+    /**
+     * Bir bölümün (tekrarlayan / açık) yeni sırasında [moved] için gereken sıra değişiklikleri.
+     * [section]: bölümdeki görevlerin bırakma sonrası sırası ve mevcut `position` değerleri.
+     * Komşuların ortasına tek görev konur; sırası olmayan ya da sıkışmış bölümde hepsi 1, 2, 3…
+     * diye yeniden numaralanır. `store.rs::plan_move` ile aynı kurallar.
+     */
+    fun planMove(section: List<Pair<String, Double?>>, moved: String): List<Pair<String, Double>> {
+        val renumber = { section.mapIndexed { i, (id, _) -> id to (i + 1).toDouble() } }
+        val idx = section.indexOfFirst { it.first == moved }
+        if (idx < 0) return emptyList()
+        if (section.any { it.second == null }) return renumber()
+        val prev = section.getOrNull(idx - 1)?.second
+        val next = section.getOrNull(idx + 1)?.second
+        val position = when {
+            prev != null && next != null -> if (next - prev > 1e-9) (prev + next) / 2 else return renumber()
+            next != null -> next - 1
+            prev != null -> prev + 1
+            else -> return emptyList()
+        }
+        return listOf(moved to position)
     }
 
     fun normalizeTags(tags: List<String>): List<String> {
@@ -138,12 +183,18 @@ object TaskLogic {
         return t
     }
 
-    fun newRow(new: NewTask, nowMs: Long, id: String = UUID.randomUUID().toString()) = TaskRow(
+    fun newRow(
+        new: NewTask,
+        nowMs: Long,
+        id: String = UUID.randomUUID().toString(),
+        position: Double? = null,
+    ) = TaskRow(
         id = id,
         title = cleanTitle(new.title),
         recurring = new.recurring,
         recurrence = if (new.recurring) normalizeRecurrence(new.recurrence) else null,
         updatedAt = nowMs,
+        position = position,
     )
 
     fun applyPatch(row: TaskRow, patch: TaskPatch, nowMs: Long): TaskRow {

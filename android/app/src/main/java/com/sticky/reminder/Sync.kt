@@ -21,6 +21,8 @@ data class SyncTask(
     val doneAt: Long? = null,
     val deleted: Boolean = false,
     val updatedAt: Long,
+    /** Elle verilen sıra (küçük olan üstte); null ise otomatik sıra. */
+    val position: Double? = null,
 )
 
 data class MergeResult(
@@ -103,6 +105,7 @@ object SyncJson {
         .put("doneAt", t.doneAt ?: JSONObject.NULL)
         .put("deleted", t.deleted)
         .put("updatedAt", t.updatedAt)
+        .also { o -> t.position?.let { o.put("position", it) } }
 
     /** Eksik alanlar varsayılana düşer, bilinmeyen alanlar yok sayılır. */
     fun taskFromJson(o: JSONObject): SyncTask = SyncTask(
@@ -118,5 +121,6 @@ object SyncJson {
         doneAt = if (o.isNull("doneAt")) null else o.getLong("doneAt"),
         deleted = o.optBoolean("deleted", false),
         updatedAt = o.getLong("updatedAt"),
+        position = if (o.isNull("position")) null else o.getDouble("position"),
     )
 }

@@ -35,6 +35,9 @@ pub struct SyncTask {
     pub done_at: Option<i64>,
     #[serde(default)]
     pub deleted: bool,
+    /// Elle verilen sıra (küçük olan üstte); `None` ise otomatik sıra.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
     pub updated_at: i64,
 }
 
@@ -169,6 +172,7 @@ mod tests {
             done: false,
             done_at: None,
             deleted: false,
+            position: None,
             updated_at,
         }
     }
@@ -201,9 +205,19 @@ mod tests {
         t.recurrence = Some("weekly".into());
         t.done = true;
         t.done_at = Some(7);
+        t.position = Some(-2.5);
         let json = encode(&[t.clone()]).unwrap();
         assert!(json.contains("\"updatedAt\":5") && json.contains("\"doneAt\":7"));
+        assert!(json.contains("\"position\":-2.5"));
         assert_eq!(decode(&json).unwrap(), vec![t]);
+    }
+
+    #[test]
+    fn sirasiz_gorevde_position_yazilmaz_ve_eski_dosya_okunur() {
+        let json = encode(&[task("a", 1)]).unwrap();
+        assert!(!json.contains("position"));
+        let tasks = decode(r#"{"version":1,"tasks":[{"id":"a","title":"t","updatedAt":1}]}"#).unwrap();
+        assert_eq!(tasks[0].position, None);
     }
 
     #[test]

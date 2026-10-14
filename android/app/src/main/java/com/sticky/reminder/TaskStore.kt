@@ -9,11 +9,11 @@ import org.json.JSONArray
 import java.util.TimeZone
 
 private const val DB_NAME = "sticky.db"
-private const val DB_VERSION = 1
+private const val DB_VERSION = 2
 private const val SYNC_COLS =
-    "id, title, notes, color, tags, deadline, recurring, recurrence, done, done_at, deleted, updated_at"
+    "id, title, notes, color, tags, deadline, recurring, recurrence, done, done_at, deleted, updated_at, position"
 private const val COLS =
-    "id, title, notes, color, tags, deadline, recurring, recurrence, done, done_at, updated_at"
+    "id, title, notes, color, tags, deadline, recurring, recurrence, done, done_at, updated_at, position"
 
 /**
  * Yerel SQLite veritabanı; şema Windows tarafıyla (store.rs) birebir aynıdır.
@@ -55,13 +55,17 @@ class TaskStore private constructor(context: Context) :
                 done_at    INTEGER,
                 deleted    INTEGER NOT NULL DEFAULT 0,
                 updated_at INTEGER NOT NULL,
-                dirty      INTEGER NOT NULL DEFAULT 0
+                dirty      INTEGER NOT NULL DEFAULT 0,
+                position   REAL
             )
             """.trimIndent(),
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // v2: elle sıra için `position` sütunu.
+        if (oldVersion < 2) db.execSQL("ALTER TABLE tasks ADD COLUMN position REAL")
+    }
 
     fun list(nowMs: Long = System.currentTimeMillis()): List<Task> {
         val offset = utcOffsetMin(nowMs)
@@ -73,7 +77,9 @@ class TaskStore private constructor(context: Context) :
     }
 
     fun add(new: NewTask, nowMs: Long = System.currentTimeMillis()): String {
-        val row = TaskLogic.newRow(new, nowMs)
+        val min = writableDatabase.rawQuery("SELECT MIN(position) FROM tasks WHERE deleted = 0", null)
+            .use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getDouble(0) else null }
+        val row = TaskLogic.newRow(new, nowMs, position = TaskLogic.topPosition(min))
         writableDatabase.insertOrThrow("tasks", null, values(row).apply { put("dirty", 1) })
         return row.id
     }
@@ -89,6 +95,38 @@ class TaskStore private constructor(context: Context) :
                 ?: throw NoSuchElementException("görev bulunamadı")
             val updated = TaskLogic.applyPatch(current, patch, nowMs)
             db.update("tasks", values(updated).apply { put("dirty", 1) }, "id = ?", arrayOf(id))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * Sürükle-bırak sonrası bir bölümün yeni sırasını kaydeder. [orderedIds]: bölümdeki görevlerin
+     * bırakma sonrası sırası; [moved]: sürüklenen görev.
+     */
+    fun move(orderedIds: List<String>, moved: String, nowMs: Long = System.currentTimeMillis()) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val section = orderedIds.map { id ->
+                val position = db.rawQuery(
+                    "SELECT position FROM tasks WHERE id = ? AND deleted = 0",
+                    arrayOf(id),
+                ).use { c ->
+                    if (!c.moveToFirst()) throw NoSuchElementException("görev bulunamadı")
+                    if (c.isNull(0)) null else c.getDouble(0)
+                }
+                id to position
+            }
+            for ((id, position) in TaskLogic.planMove(section, moved)) {
+                val values = ContentValues().apply {
+                    put("position", position)
+                    put("updated_at", nowMs)
+                    put("dirty", 1)
+                }
+                db.update("tasks", values, "id = ?", arrayOf(id))
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -174,6 +212,7 @@ class TaskStore private constructor(context: Context) :
         doneAt = if (c.isNull(9)) null else c.getLong(9),
         deleted = c.getInt(10) != 0,
         updatedAt = c.getLong(11),
+        position = if (c.isNull(12)) null else c.getDouble(12),
     )
 
     private fun syncValues(t: SyncTask) = ContentValues().apply {
@@ -189,6 +228,7 @@ class TaskStore private constructor(context: Context) :
         put("done_at", t.doneAt)
         put("deleted", if (t.deleted) 1 else 0)
         put("updated_at", t.updatedAt)
+        put("position", t.position)
     }
 
     private fun rowOf(c: Cursor) = TaskRow(
@@ -203,6 +243,7 @@ class TaskStore private constructor(context: Context) :
         done = c.getInt(8) != 0,
         doneAt = if (c.isNull(9)) null else c.getLong(9),
         updatedAt = c.getLong(10),
+        position = if (c.isNull(11)) null else c.getDouble(11),
     )
 
     private fun values(r: TaskRow) = ContentValues().apply {
@@ -217,6 +258,7 @@ class TaskStore private constructor(context: Context) :
         put("done", if (r.done) 1 else 0)
         put("done_at", r.doneAt)
         put("updated_at", r.updatedAt)
+        put("position", r.position)
     }
 
     private fun encodeTags(tags: List<String>): String = JSONArray(tags).toString()

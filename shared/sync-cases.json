@@ -184,6 +184,41 @@
         "uploadNeeded": true,
         "applyLocal": ["d"]
       }
+    },
+    {
+      "name": "yerelde_tasinan_gorev_kazanir_sira_yuklenir",
+      "local": [
+        {"id":"a","title":"A","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":300,"position":-3.5}
+      ],
+      "remote": [
+        {"id":"a","title":"A","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":100}
+      ],
+      "expect": {
+        "merged": [
+          {"id":"a","title":"A","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":300,"position":-3.5}
+        ],
+        "uploadNeeded": true,
+        "applyLocal": []
+      }
+    },
+    {
+      "name": "uzakta_tasinan_sira_yerele_gelir",
+      "local": [
+        {"id":"a","title":"A","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":100,"position":1},
+        {"id":"b","title":"B","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":100,"position":2}
+      ],
+      "remote": [
+        {"id":"a","title":"A","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":100,"position":1},
+        {"id":"b","title":"B","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":200,"position":0.5}
+      ],
+      "expect": {
+        "merged": [
+          {"id":"a","title":"A","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":100,"position":1},
+          {"id":"b","title":"B","notes":"","color":"blue","tags":[],"deadline":"","recurring":false,"recurrence":null,"done":false,"doneAt":null,"deleted":false,"updatedAt":200,"position":0.5}
+        ],
+        "uploadNeeded": false,
+        "applyLocal": ["b"]
+      }
     }
   ]
 }

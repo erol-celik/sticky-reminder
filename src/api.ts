@@ -13,6 +13,8 @@ export interface Task {
   recurrence: string | null;
   done: boolean;
   doneAt: number | null;
+  /** Elle verilen sıra (küçük olan üstte); null ise otomatik sıra. */
+  position: number | null;
   updatedAt: number;
 }
 
@@ -33,7 +35,10 @@ export const addTask = (title: string) => invoke<string>("add_task", { task: { t
 export const updateTask = (id: string, patch: TaskPatch) =>
   invoke<void>("update_task", { id, patch });
 export const deleteTask = (id: string) => invoke<void>("delete_task", { id });
-export const pendingCount = () => invoke<number>("pending_count");
+/** `orderedIds`: bölümdeki görevlerin bırakma sonrası sırası; `moved`: sürüklenen görev. */
+export const moveTask = (orderedIds: string[], moved: string) =>
+  invoke<void>("move_task", { orderedIds, moved });
+export const pendingCount =() => invoke<number>("pending_count");
 
 export interface AutostartStatus {
   /** Yalnızca kurulu (release) sürümde etkin; geliştirme sürümünde gizlenir. */

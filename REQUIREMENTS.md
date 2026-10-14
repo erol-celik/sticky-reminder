@@ -10,7 +10,7 @@ Windows'ta sticky tarzı küçük bir pencere, Android'de büyük bir ana ekran 
 | Windows | Tauri | Tek sanal masaüstünde sürekli açık duran küçük pencere |
 | Senkron | Google Drive gizli uygulama klasörü (drive.appdata), tek JSON dosya | Ücretsiz, ek sunucu yok; her cihazda bir kez Google girişi |
 | Senkron tetikleme | Hem elle hem otomatik | Elle "Kaydet"; otomatik: uygulama açılırken, internet gelince ve değişiklikten kısa süre sonra |
-| Bildirim | Yok | Deadline yalnızca görüntülenir ve sıralamada kullanılır |
+| Bildirim | Yok | Deadline yalnızca görüntülenir; geçmişse vurgulanır. Elle sırası olmayan görevlerde sıralamada da kullanılır |
 | Tekrarlayan görev | Deadline'sız, listenin en üstünde sabit | Sıfırlanma kuralı: açık soru |
 | v1 kapsamı | Not + yapıldı işareti, deadline, renk ve etiket, tekrarlayan görev | |
 
@@ -24,7 +24,7 @@ Her madde v1'de test edilebilir olmalı; öncelik: **Z** = zorunlu, **İ** = ist
 | --- | --- | --- |
 | F1 | Tek satırla hızlı görev ekleme (Windows penceresinden, Android'de widget ve uygulamadan) | Z |
 | F2 | Görev, kullanıcı silene kadar listede kalır; "yapıldı" işaretlenebilir ve silinebilir | Z |
-| F3 | İsteğe bağlı deadline (tarih + saat); listede gösterilir, deadline'a göre sıralanır, geçmiş olanlar vurgulanır. Bildirim yok. Tekrarlayan görevlerde deadline yoktur | Z |
+| F3 | İsteğe bağlı deadline (tarih + saat); listede gösterilir, geçmiş olanlar vurgulanır; elle sırası olmayan görevler deadline'a göre sıralanır (elle sıra için bkz. Sıralama ve tema notları). Bildirim yok. Tekrarlayan görevlerde deadline yoktur | Z |
 | F4 | Not başına renk ve serbest etiketler; etikete göre filtre | Z |
 | F5 | Çevrimdışı tam çalışma: internet yokken ekleme, düzenleme, silme çalışır | Z |
 | F6 | Her cihazda bir kez Google ile giriş; sonrasında yeniden giriş istenmez | Z |
@@ -53,7 +53,7 @@ Her cihazda yerel veritabanı asıl kaynaktır; Drive yalnızca cihazlar arasın
 4. Birleştirme görev bazındadır: en son güncelleme (updatedAt) kazanır. Silinen görev "silindi" işaretiyle (tombstone) tutulur, böylece diğer cihazdan geri gelmez.
 5. Senkrondan sonra Android widget'ı ve Windows penceresi listeyi yeniler.
 
-**Veri modeli (görev):** id, başlık, notlar, renk, etiketler, deadline (tekrarlayan görevde boş), tekrarlayan mı, tekrar (günlük/haftalık), yapıldı mı, yapıldı zamanı (doneAt), silindi mi, updatedAt.
+**Veri modeli (görev):** id, başlık, notlar, renk, etiketler, deadline (tekrarlayan görevde boş), tekrarlayan mı, tekrar (günlük/haftalık), yapıldı mı, yapıldı zamanı (doneAt), silindi mi, updatedAt, position (elle sıra; boş olabilir).
 
 **Deadline:** Serbest metin kutusu; tarih/saat seçici yok. `GG.AA.YYYY SS:DD` biçiminde yazılırsa (saat yoksa 23:59) sıralamada ve geçmiş vurgusunda kullanılır; okunamazsa metin olduğu gibi gösterilir, sıralamada sona düşer.
 
@@ -83,6 +83,15 @@ Her senkron dosyanın tamamını indirir; maliyetin çoğu TLS el sıkışmasıd
 - Kayıt başına: yüklemede +~240 B (sıkıştırılmaz), indirmede +30-65 B (gzip). 100 görev ≈ 23,5 KB ham / 3,2 KB gzip; 1000 görev ≈ 234 KB ham / 28 KB gzip. Silinenler (tombstone) hiç temizlenmediği için dosyada kalır (100 kayıt ≈ 22 KB ham).
 - Günlük tahmin (günde 15 değişiklik, telefon 20 kez açılıyor): Android ≈ 0,9-1,4 MB/gün (≈ 27-42 MB/ay), Windows pencere 10 saat açıksa ≈ 2 MB/gün (≈ 57 MB/ay), 24 saat açıksa ≈ 4 MB/gün (≈ 122 MB/ay). Toplam ≈ 85-165 MB/ay; çoğu boşta yapılan periyodik kontrollerin el sıkışmasıdır.
 - Gerekirse azaltma yolları (uygulanmadı): Windows'ta erişim belirtecini ~50 dk önbelleğe almak (senkron başına −5,5 KB), Windows periyodunu 5 dk'dan 15 dk'ya çıkarmak (÷3), değişiklik yokken yalnızca sürüm sorgulamak, 90 günden eski tombstone'ları temizlemek.
+
+## Sıralama ve tema notları
+
+- Sıra elle verilir: Windows'ta satırı ~350 ms basılı tutup sürükle, Android'de uzun bas ve sürükle (titreşir). Yalnızca "Tekrarlayan" ve "Görevler" bölümlerinde, etiket filtresi kapalıyken; yapılanlar taşınmaz. Widget yeni sırayı gösterir ama içinde sürüklenmez (Glance desteklemez).
+- `position` (REAL, küçük olan üstte) görev başına tutulur ve Drive dosyasına yazılır (sürüm 1 kalır, eski okuyucular alanı yok sayar). Elle sırası olanlar önce, olmayanlar arkasında eski kuralla (açıkta deadline, tekrarlayanda ekleme sırası) gelir.
+- Yeni görev bölümün en üstüne girer (`position` = en küçük − 1). Taşıma, görevi komşularının ortasına koyar: çoğu taşıma tek görevi bekleyen yapar. Bölümde sırasız görev varsa ya da değerler sıkışırsa bölüm 1, 2, 3… diye bir kereliğine yeniden numaralanır (hepsi bekleyen olur). Kurallar `plan_move` (Rust) / `TaskLogic.planMove` (Kotlin) içinde, testleri var.
+- Çakışma kuralı değişmedi: görevin en yeni `updatedAt`'i kazanır; taşıma `updatedAt`'i günceller.
+- Tema: uygulama (Windows ve Android) mavi temadadır. Android widget'ı yumuşak şeftali/kil paletini kullanır (`SandPalette`, `Theme.kt`).
+- Not renkleri 13'e çıktı: orange (Claude turuncusu #D97757), peach, coral, pink, yellow, sand, sage, green, mint, blue, navy, purple, gray. Eski adlar korunur; eski sürüm bilinmeyen adı maviye düşürür.
 
 ## Windows uygulama notları (Aşama 6)
 

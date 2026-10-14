@@ -70,6 +70,18 @@ class SyncMergeTest {
     }
 
     @Test
+    fun positionGidisDonusteKorunurVeSirasizdaYazilmaz() {
+        val t = SyncTask(id = "a", title = "t", updatedAt = 1, position = -2.5)
+        val json = SyncJson.encode(listOf(t))
+        assertTrue(json.contains("\"position\":-2.5"))
+        assertEquals(listOf(t), SyncJson.decode(json))
+
+        val plain = SyncJson.encode(listOf(SyncTask(id = "a", title = "t", updatedAt = 1)))
+        assertFalse(plain.contains("position"))
+        assertEquals(null, SyncJson.decode(plain).single().position)
+    }
+
+    @Test
     fun nullAlanlarGidisDonusteKorunur() {
         val t = SyncTask(id = "a", title = "t", updatedAt = 1)
         val decoded = SyncJson.decode(SyncJson.encode(listOf(t))).single()
