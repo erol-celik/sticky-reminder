@@ -84,7 +84,7 @@ val TASK_COLORS = listOf(
 )
 
 fun taskColor(name: String): Color = when (name) {
-    "orange" -> Color(0xFFD97757) // Claude turuncusu
+    "orange" -> Color(0xFFD97757)
     "peach" -> Color(0xFFF7C7A3)
     "coral" -> Color(0xFFF2A595)
     "pink" -> Color(0xFFF1B0C2)

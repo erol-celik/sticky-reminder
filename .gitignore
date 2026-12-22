@@ -12,5 +12,4 @@ android/.kotlin/
 *.apk
 *.keystore
 *.jks
-.claude/
 release/

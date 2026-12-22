@@ -91,7 +91,7 @@ Her senkron dosyanın tamamını indirir; maliyetin çoğu TLS el sıkışmasıd
 - Yeni görev bölümün en üstüne girer (`position` = en küçük − 1). Taşıma, görevi komşularının ortasına koyar: çoğu taşıma tek görevi bekleyen yapar. Bölümde sırasız görev varsa ya da değerler sıkışırsa bölüm 1, 2, 3… diye bir kereliğine yeniden numaralanır (hepsi bekleyen olur). Kurallar `plan_move` (Rust) / `TaskLogic.planMove` (Kotlin) içinde, testleri var.
 - Çakışma kuralı değişmedi: görevin en yeni `updatedAt`'i kazanır; taşıma `updatedAt`'i günceller.
 - Tema: uygulama (Windows ve Android) mavi temadadır. Android widget'ı yumuşak şeftali/kil paletini kullanır (`SandPalette`, `Theme.kt`).
-- Not renkleri 13'e çıktı: orange (Claude turuncusu #D97757), peach, coral, pink, yellow, sand, sage, green, mint, blue, navy, purple, gray. Eski adlar korunur; eski sürüm bilinmeyen adı maviye düşürür.
+- Not renkleri 13'e çıktı: orange (#D97757), peach, coral, pink, yellow, sand, sage, green, mint, blue, navy, purple, gray. Eski adlar korunur; eski sürüm bilinmeyen adı maviye düşürür.
 
 ## Windows uygulama notları (Aşama 6)
 
@@ -119,11 +119,9 @@ Her senkron dosyanın tamamını indirir; maliyetin çoğu TLS el sıkışmasıd
 
 Her aşama sonunda çalışan bir şey çıkar; sonraki aşamaya geçmeden denenir.
 
-1. **Hazırlık:** Claude Code kurulumu, proje klasörü, bu dosya ve CLAUDE.md. Açık soruları kapat; Google Cloud projesi, Drive API ve OAuth istemcisi (Production'a al); Rust ve Android Studio kurulumu.
+1. **Hazırlık:** proje klasörü ve bu dosya. Açık soruları kapat; Google Cloud projesi, Drive API ve OAuth istemcisi (Production'a al); Rust ve Android Studio kurulumu.
 2. **Windows çekirdek (Tauri):** Yerel veritabanı, görev ekleme/silme/yapıldı, deadline, renk ve etiket, tekrarlayan görevler bölümü, küçük sticky penceresi, konum/boyut hatırlama. Henüz senkron yok.
 3. **Android çekirdek (Kotlin):** Aynı görev modeli ve ekranlar.
 4. **Drive senkron:** Google girişi (Windows'ta tarayıcıdan, Android'de hesap seçiciden), elle Kaydet + otomatik senkron, birleştirme. Test: uçak modunda ekle, internete bağlan, diğer cihazda gör.
 5. **Android widget (Glance):** Büyük, sabit; işaretleme, silme, ekleme; senkron sonrası yenileme.
 6. **Cilalama:** Otomatik başlama, kurulum dosyaları (Windows installer, Android APK), Android çıkış düğmesi, git deposu. (JSON dışa aktarma kapsamdan çıkarıldı.)
-
-Claude Code'a verilecek ilk komut önerisi: "REQUIREMENTS.md'yi oku, 2. aşamayı planla ve onayımı bekle."
