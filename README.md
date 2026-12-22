@@ -2,12 +2,17 @@
 
 **English** · [Türkçe](README.tr.md)
 
-A small, account-free-feeling to-do app for **Windows** and **Android**. Your tasks live in a local database on each device and sync through a **hidden app folder in your own Google Drive**. No notifications, no analytics, no server other than Google Drive.
+A small to-do app for **Windows** and **Android**, with no account of its own. Your tasks live in a local database on each device and sync through a **hidden app folder in your own Google Drive**. No notifications, no analytics, no server other than Google Drive.
 
 - **Windows:** a small, sticky-note style window that stays open (Tauri 2 + Rust). 2.4 MB installer.
 - **Android:** a Jetpack Compose app plus a **home-screen widget** that works like the app (check off, delete, add). 2.3 MB APK.
 
 > The UI is in Turkish. The code and this README are open for anyone to read; see [License](#license).
+
+<p>
+  <img src="docs/images/windows-list.png" width="300" alt="Task list on Windows">
+  <img src="docs/images/windows-tag.png" width="300" alt="Tasks filtered by a tag">
+</p>
 
 ## Features
 
@@ -62,7 +67,7 @@ Requirements: Rust (stable), Node.js 20.19+ or 22, Visual Studio Build Tools (C+
 npm install
 npm run tauri dev        # development
 npm run tauri build      # installer: src-tauri/target/release/bundle/nsis/
-cd src-tauri; cargo test # 62 tests
+cd src-tauri; cargo test # 73 tests
 ```
 
 Put your Desktop client in `%APPDATA%\com.sticky.reminder\oauth.json`:
@@ -79,7 +84,7 @@ Requirements: JDK 17+, Android SDK (platform 37, build-tools 37; set `sdk.dir` i
 
 ```powershell
 cd android
-.\gradlew.bat testDebugUnitTest     # 43 tests
+.\gradlew.bat testDebugUnitTest     # 58 tests
 .\gradlew.bat assembleRelease       # app/build/outputs/apk/release/
 adb install -r app\build\outputs\apk\release\app-release.apk
 ```
@@ -113,4 +118,4 @@ Roughly **85-165 MB per month** for typical use, depending on how long the Windo
 
 ## License
 
-No license has been chosen yet, which means all rights are reserved. If you would like to use or contribute to the project, please open an issue.
+All rights reserved. If you would like to use the project, please open an issue.

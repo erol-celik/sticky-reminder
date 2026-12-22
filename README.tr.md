@@ -2,18 +2,23 @@
 
 [English](README.md) · **Türkçe**
 
-**Windows** ve **Android** için küçük, hesapsız-hissi veren bir görev uygulaması. Görevlerin her cihazda yerel bir veritabanında durur ve **kendi Google Drive'ındaki gizli bir uygulama klasörü** üzerinden senkronlanır. Bildirim yok, analitik yok, Google Drive dışında sunucu yok.
+**Windows** ve **Android** için küçük bir görev uygulaması; kendi hesabı yok. Görevlerin her cihazda yerel bir veritabanında durur ve **kendi Google Drive'ındaki gizli bir uygulama klasörü** üzerinden senkronlanır. Bildirim yok, analitik yok, Google Drive dışında sunucu yok.
 
 - **Windows:** sürekli açık duran küçük, yapışkan not görünümlü pencere (Tauri 2 + Rust). 2,4 MB kurulum dosyası.
 - **Android:** Jetpack Compose uygulaması ve uygulama gibi çalışan bir **ana ekran widget'ı** (yapıldı, sil, ekle). 2,3 MB APK.
 
 > Arayüz Türkçedir. Kod ve bu README herkesin okuması için açıktır; bkz. [Lisans](#lisans).
 
+<p>
+  <img src="docs/images/windows-list.png" width="300" alt="Windows'ta görev listesi">
+  <img src="docs/images/windows-tag.png" width="300" alt="Bir etikete göre süzülmüş görevler">
+</p>
+
 ## Özellikler
 
 - **Hızlı ekleme:** tek satır, Enter.
 - **Görevler:** yapıldı / sil, isteğe bağlı not, renk, serbest etiketler ve etikete göre filtre.
-- **Deadline:** düz bir metin kutusu. `GG.AA.YYYY SS:DD` yaz (saat isteğe bağlı, yoksa 23:59 sayılır); görev buna göre sıralanır, geçmişse vurgulanır. Başka bir metin olduğu gibi gösterilir ve sıralamada sona düşer. Tarih seçici ve hatırlatma yok.
+- **Son tarih:** düz bir metin kutusu. `GG.AA.YYYY SS:DD` yaz (saat isteğe bağlı, yoksa 23:59 sayılır); görev buna göre sıralanır, geçmişse vurgulanır. Başka bir metin olduğu gibi gösterilir ve sıralamada sona düşer. Tarih seçici ve hatırlatma yok.
 - **Tekrarlayan görevler:** günlük ya da haftalık, listenin en üstünde ayrı bölümde durur. "Yapıldı" işareti gün (ya da pazartesi başlayan hafta) bitince kendiliğinden sıfırlanır.
 - **Çevrimdışı öncelikli:** her şey önce yerel SQLite veritabanına yazılır. İnternet yokken ekleme, düzenleme, silme çalışır; bekleyen değişiklik sayısı görünür.
 - **Senkron (Google Drive, yalnızca `drive.appdata` kapsamı):** uygulamanın gizli klasöründe tek bir JSON dosyası. Uygulama Drive'ındaki başka hiçbir dosyayı göremez.
@@ -62,7 +67,7 @@ Gerekenler: Rust (kararlı sürüm), Node.js 20.19+ ya da 22, Visual Studio Buil
 npm install
 npm run tauri dev        # geliştirme
 npm run tauri build      # kurulum dosyası: src-tauri/target/release/bundle/nsis/
-cd src-tauri; cargo test # 62 test
+cd src-tauri; cargo test # 73 test
 ```
 
 Masaüstü istemcini `%APPDATA%\com.sticky.reminder\oauth.json` dosyasına koy:
@@ -79,7 +84,7 @@ Gerekenler: JDK 17+, Android SDK (platform 37, build-tools 37; `sdk.dir` değeri
 
 ```powershell
 cd android
-.\gradlew.bat testDebugUnitTest     # 43 test
+.\gradlew.bat testDebugUnitTest     # 58 test
 .\gradlew.bat assembleRelease       # app/build/outputs/apk/release/
 adb install -r app\build\outputs\apk\release\app-release.apk
 ```
@@ -113,4 +118,4 @@ Tipik kullanımda aylık **yaklaşık 85-165 MB**, Windows penceresinin ne kadar
 
 ## Lisans
 
-Henüz bir lisans seçilmedi, yani tüm haklar saklıdır. Projeyi kullanmak ya da katkı vermek istersen lütfen bir issue aç.
+Tüm hakları saklıdır. Projeyi kullanmak istersen lütfen bir issue aç.
