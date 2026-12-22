@@ -17,7 +17,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.android.gms.auth.GoogleAuthUtil
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -75,6 +78,8 @@ object SyncRunner {
                 }
                 is GoogleAuth.Result.Token -> auth.accessToken
             }
+            // Çıkış bu sırada yapıldıysa oturum geri açılmaz.
+            currentCoroutineContext().ensureActive()
             prefs.signedIn = true
             // Bu uygulamanın ağ kullanımı (TLS dahil): her senkronun harcadığı veriyi günlüğe yazar.
             val uid = Process.myUid()
@@ -87,9 +92,12 @@ object SyncRunner {
                     "gönderilen=${TrafficStats.getUidTxBytes(uid) - tx0} B, " +
                     "çekilen=${outcome.pulled}, yüklendi=${outcome.uploaded}",
             )
+            currentCoroutineContext().ensureActive()
             prefs.lastOkAt = System.currentTimeMillis()
             prefs.lastError = null
             Result.Ok(outcome)
+        } catch (e: CancellationException) {
+            throw e // yeni bir değişiklik bu senkronun yerini aldı; hata değil
         } catch (e: UnauthorizedException) {
             // Önbellekteki erişim belirtecinin süresi dolmuş: sil, bir sonraki denemede yenisi alınır.
             token?.let { runCatching { GoogleAuthUtil.clearToken(context, it) } }
@@ -104,7 +112,8 @@ object SyncRunner {
         }
     }
 
-    private fun fail(prefs: SyncPrefs, message: String, retryable: Boolean): Result {
+    private suspend fun fail(prefs: SyncPrefs, message: String, retryable: Boolean): Result {
+        currentCoroutineContext().ensureActive() // iptal edilen senkronun hatası gösterilmez
         prefs.lastError = message
         return Result.Failed(message, retryable)
     }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -148,9 +150,11 @@ fun StickyApp(vm: StickyViewModel) {
 
         // Uygulama önplandayken dakikada bir yenile: geçmiş deadline vurgusu ve tekrarlayan sıfırlama.
         val lifecycle = LocalLifecycleOwner.current.lifecycle
+        var now by remember { mutableLongStateOf(nowNaive()) }
         LaunchedEffect(lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
+                    now = nowNaive()
                     delay(REFRESH_MS)
                     vm.refresh()
                 }
@@ -195,6 +199,7 @@ fun StickyApp(vm: StickyViewModel) {
             val dragging = reorder.dragId == t.id
             TaskItem(
                 task = t,
+                overdue = !t.done && t.deadlineKey != null && t.deadlineKey < maxOf(now, nowNaive()),
                 editing = editingId == t.id,
                 onToggleEdit = { editingId = if (editingId == t.id) null else t.id },
                 onDone = { vm.update(t.id, TaskPatch(done = it)) },
@@ -425,11 +430,11 @@ private fun TaskItem(
     onDelete: () -> Unit,
     onPatch: (TaskPatch) -> Unit,
     modifier: Modifier = Modifier,
+    overdue: Boolean = false,
     dragging: Boolean = false,
     drag: TaskDrag? = null,
 ) {
     val key = task.deadlineKey
-    val overdue = !task.done && key != null && key < nowNaive()
     val unreadable = task.deadline.isNotEmpty() && key == null
     val haptic = LocalHapticFeedback.current
     val currentDrag by rememberUpdatedState(drag)
@@ -525,41 +530,43 @@ private fun TaskItem(
 
 @Composable
 private fun Editor(task: Task, onPatch: (TaskPatch) -> Unit) {
-    val latest by rememberUpdatedState(task)
-    var title by remember(task.id) { mutableStateOf(task.title) }
-    var notes by remember(task.id) { mutableStateOf(task.notes) }
-    var deadline by remember(task.id) { mutableStateOf(task.deadline) }
-    var tags by remember(task.id) { mutableStateOf(task.tags.joinToString(", ")) }
+    val title = remember(task.id) { FieldDraft() }
+    val notes = remember(task.id) { FieldDraft() }
+    val deadline = remember(task.id) { FieldDraft() }
+    val tags = remember(task.id) { FieldDraft() }
+    val storedTags = task.tags.joinToString(", ")
 
     // Yazılan metin alandan çıkınca ve düzenleyici kapanınca kaydedilir.
     val commit = { restoreBlankTitle: Boolean ->
-        val t = latest
-        if (restoreBlankTitle && title.isBlank()) title = t.title
-        val tagList = tags.split(',')
+        val blankTitle = title.text(task.title).isBlank()
+        if (restoreBlankTitle && blankTitle) title.reset()
         val patch = TaskPatch(
-            title = title.takeIf { it.trim() != t.title },
-            notes = notes.takeIf { it != t.notes },
-            deadline = deadline.takeIf { !t.recurring && it.trim() != t.deadline },
-            tags = tagList.takeIf { TaskLogic.normalizeTags(it) != t.tags },
+            // Boş başlık kaydedilemez; öteki alanların kaydını da engellemesin.
+            title = if (blankTitle) null else title.take(task.title),
+            notes = notes.take(task.notes),
+            deadline = if (task.recurring) null else deadline.take(task.deadline),
+            tags = tags.take(storedTags)?.split(','),
         )
         if (patch != TaskPatch()) onPatch(patch)
     }
     val currentCommit by rememberUpdatedState(commit)
     DisposableEffect(Unit) { onDispose { currentCommit(true) } }
     // Yazmayı bırakınca kısa süre sonra kaydet; klavye Geri ile kapatılıp uygulamadan çıkılsa da kaybolmasın.
-    LaunchedEffect(title, notes, deadline, tags) {
+    LaunchedEffect(title.text(task.title), notes.text(task.notes), deadline.text(task.deadline), tags.text(storedTags)) {
         delay(EDIT_SAVE_DELAY_MS)
         currentCommit(false)
     }
+    // Uygulamadan o süre dolmadan çıkılırsa hemen kaydet.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { currentCommit(false) }
     val onFocusLost = { currentCommit(true) }
 
     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        StickyField(title, { title = it }, "Başlık", onFocusLost = onFocusLost)
-        StickyField(notes, { notes = it }, "Not", singleLine = false, minLines = 3, onFocusLost = onFocusLost)
+        StickyField(title.text(task.title), title::type, "Başlık", onFocusLost = onFocusLost)
+        StickyField(notes.text(task.notes), notes::type, "Not", singleLine = false, minLines = 3, onFocusLost = onFocusLost)
         if (!task.recurring) {
-            StickyField(deadline, { deadline = it }, "GG.AA.YYYY SS:DD", onFocusLost = onFocusLost)
+            StickyField(deadline.text(task.deadline), deadline::type, "GG.AA.YYYY SS:DD", onFocusLost = onFocusLost)
         }
-        StickyField(tags, { tags = it }, "etiketler, virgülle ayır", onFocusLost = onFocusLost)
+        StickyField(tags.text(storedTags), tags::type, "etiketler, virgülle ayır", onFocusLost = onFocusLost)
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val current = task.recurrence ?: ""

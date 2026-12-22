@@ -13,6 +13,8 @@ import androidx.work.WorkManager
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +45,9 @@ class StickyViewModel(private val app: Application) : AndroidViewModel(app) {
     // Tek iş parçacığı: değişiklikler ve okumalar verildiği sırayla uygulanır.
     private val executor = Executors.newSingleThreadExecutor()
     private val dispatcher = executor.asCoroutineDispatcher()
+
+    // viewModelScope uygulama kapanınca iptal olur; son yazılanın kaydı yarım kalmasın.
+    private val changes = CoroutineScope(SupervisorJob() + dispatcher)
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
@@ -87,7 +92,7 @@ class StickyViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Değişikliği uygular, listeyi yeniler, ardından (giriş yapılmışsa) senkron planlar. */
     private fun execute(syncAfter: Boolean = true, change: () -> Unit) {
-        viewModelScope.launch(dispatcher) {
+        changes.launch {
             try {
                 change()
             } catch (e: Exception) {
@@ -160,6 +165,6 @@ class StickyViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        executor.shutdown()
+        executor.shutdown() // sıradaki kayıtlar tamamlanır
     }
 }

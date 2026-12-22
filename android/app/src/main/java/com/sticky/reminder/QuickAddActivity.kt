@@ -54,11 +54,15 @@ class QuickAddActivity : ComponentActivity() {
         }
     }
 
+    private var adding = false
+
     private fun add(title: String) {
+        if (adding) return // çift dokunma aynı görevi iki kez eklemesin
+        adding = true
         val appContext = applicationContext
         scope.launch {
             withContext(Dispatchers.IO) { runCatching { TaskStore.get(appContext).add(NewTask(title)) } }
-            updateStickyWidgets(appContext)
+            runCatching { updateStickyWidgets(appContext) }
             SyncScheduler.afterChange(appContext)
             finish()
         }
