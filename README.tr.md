@@ -64,10 +64,12 @@ Her senkron dosyayı indirir, yerel değişikliklerle birleştirir ve bir şey d
 Gerekenler: Rust (kararlı sürüm), Node.js 20.19+ ya da 22, Visual Studio Build Tools (C++ iş yükü), WebView2 (Windows 11'de hazır).
 
 ```powershell
+git clone https://github.com/erol-celik/sticky-reminder.git
+cd sticky-reminder
 npm install
 npm run tauri dev        # geliştirme
 npm run tauri build      # kurulum dosyası: src-tauri/target/release/bundle/nsis/
-cd src-tauri; cargo test # 73 test
+cargo test --manifest-path src-tauri/Cargo.toml   # 73 test
 ```
 
 Masaüstü istemcini `%APPDATA%\com.sticky.reminder\oauth.json` dosyasına koy:
@@ -114,7 +116,7 @@ Tipik kullanımda aylık **yaklaşık 85-165 MB**, Windows penceresinin ne kadar
 
 - Windows kurulum dosyası **kod imzasız**; başka bilgisayarlarda SmartScreen uyarabilir.
 - Silinen görev kayıtları (tombstone) henüz hiç temizlenmiyor (çok küçük; normal kullanımda dosya küçük kalır).
-- Samsung Galaxy A24 (Android 16) ve Windows 11 dışında denenmedi.
+- Yalnız Windows 11 ve Samsung Galaxy A24 (Android 16) üzerinde denendi; başka ana ekran uygulamaları widget'ı farklı gösterebilir.
 
 ## Lisans
 

@@ -64,10 +64,12 @@ You need your **own Google Cloud project**: this repository contains no client I
 Requirements: Rust (stable), Node.js 20.19+ or 22, Visual Studio Build Tools (C++ workload), WebView2 (included in Windows 11).
 
 ```powershell
+git clone https://github.com/erol-celik/sticky-reminder.git
+cd sticky-reminder
 npm install
 npm run tauri dev        # development
 npm run tauri build      # installer: src-tauri/target/release/bundle/nsis/
-cd src-tauri; cargo test # 73 tests
+cargo test --manifest-path src-tauri/Cargo.toml   # 73 tests
 ```
 
 Put your Desktop client in `%APPDATA%\com.sticky.reminder\oauth.json`:
@@ -114,7 +116,7 @@ Roughly **85-165 MB per month** for typical use, depending on how long the Windo
 
 - The Windows installer is **not code-signed**, so SmartScreen may warn on other machines.
 - Deleted-task tombstones are never purged yet (tiny; the file stays small for normal use).
-- Not tested on other devices or Android launchers than a Samsung Galaxy A24 (Android 16) and Windows 11.
+- Tested only on Windows 11 and a Samsung Galaxy A24 (Android 16); other launchers may show the widget differently.
 
 ## License
 
