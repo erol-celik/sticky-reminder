@@ -197,8 +197,12 @@ object TaskLogic {
         position = position,
     )
 
-    fun applyPatch(row: TaskRow, patch: TaskPatch, nowMs: Long): TaskRow {
+    fun applyPatch(row: TaskRow, patch: TaskPatch, nowMs: Long, utcOffsetMin: Int): TaskRow {
         var r = row
+        // Geçen dönemden kalan "yapıldı" işareti, tekrar ayarı değişince geri gelmesin.
+        if (patch.recurring != null && !effectiveDone(row, nowMs, utcOffsetMin)) {
+            r = r.copy(done = false, doneAt = null)
+        }
         patch.title?.let { r = r.copy(title = cleanTitle(it)) }
         patch.notes?.let { r = r.copy(notes = it) }
         patch.color?.let { r = r.copy(color = it) }

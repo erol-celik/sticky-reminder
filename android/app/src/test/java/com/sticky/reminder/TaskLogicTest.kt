@@ -17,7 +17,7 @@ class TaskLogicTest {
     private fun recurringRow(id: String, recurrence: String) =
         TaskLogic.newRow(NewTask(id, recurring = true, recurrence = recurrence), now, id)
 
-    private fun patch(row: TaskRow, p: TaskPatch, at: Long = now) = TaskLogic.applyPatch(row, p, at)
+    private fun patch(row: TaskRow, p: TaskPatch, at: Long = now) = TaskLogic.applyPatch(row, p, at, utcOffsetMin = 0)
 
     private fun list(rows: List<TaskRow>, at: Long = now, utcOffsetMin: Int = 0) =
         TaskLogic.sorted(rows.map { TaskLogic.toTask(it, at, utcOffsetMin) })
@@ -179,6 +179,25 @@ class TaskLogicTest {
         val r = patch(recurringRow("a", "weekly"), TaskPatch(recurring = false))
         assertFalse(r.recurring)
         assertNull(r.recurrence)
+    }
+
+    @Test
+    fun gecenDonemdeYapilanGorevTekrariDegisinceAcikKalir() {
+        val dun = ms("07.10.2026 12:00")
+        val bugun = ms("08.10.2026 12:00") // aynı hafta
+        val r = patch(recurringRow("a", "daily"), TaskPatch(done = true), dun)
+        for (p in listOf(TaskPatch(recurring = false), TaskPatch(recurring = true, recurrence = "weekly"))) {
+            val sonra = patch(r, p, bugun)
+            assertFalse(list(listOf(sonra), bugun)[0].done)
+            assertNull(sonra.doneAt)
+        }
+    }
+
+    @Test
+    fun buDonemYapilanGorevTekrariDegisinceYapilmisKalir() {
+        val at = ms("08.10.2026 12:00")
+        val r = patch(recurringRow("a", "daily"), TaskPatch(done = true), at)
+        assertTrue(patch(r, TaskPatch(recurring = false), at).done)
     }
 
     @Test

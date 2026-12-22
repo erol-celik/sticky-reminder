@@ -33,7 +33,7 @@ export const listTasks = () =>
   invoke<Task[]>("list_tasks", { tzOffsetMin: new Date().getTimezoneOffset() });
 export const addTask = (title: string) => invoke<string>("add_task", { task: { title } });
 export const updateTask = (id: string, patch: TaskPatch) =>
-  invoke<void>("update_task", { id, patch });
+  invoke<void>("update_task", { id, patch, tzOffsetMin: new Date().getTimezoneOffset() });
 export const deleteTask = (id: string) => invoke<void>("delete_task", { id });
 /** `orderedIds`: bölümdeki görevlerin bırakma sonrası sırası; `moved`: sürüklenen görev. */
 export const moveTask = (orderedIds: string[], moved: string) =>

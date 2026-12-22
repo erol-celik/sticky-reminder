@@ -335,7 +335,13 @@ pub fn move_task(conn: &Connection, ordered_ids: &[String], moved: &str, now_ms:
     tx.commit().map_err(s)
 }
 
-pub fn update(conn: &Connection, id: &str, patch: TaskPatch, now_ms: i64) -> Res<()> {
+pub fn update(
+    conn: &Connection,
+    id: &str,
+    patch: TaskPatch,
+    now_ms: i64,
+    tz_offset_min: i64,
+) -> Res<()> {
     let mut raw = conn
         .query_row(
             &format!("SELECT {COLS} FROM tasks WHERE id = ?1 AND deleted = 0"),
@@ -346,6 +352,11 @@ pub fn update(conn: &Connection, id: &str, patch: TaskPatch, now_ms: i64) -> Res
         .map_err(s)?
         .ok_or("görev bulunamadı")?;
 
+    // Geçen dönemden kalan "yapıldı" işareti, tekrar ayarı değişince geri gelmesin.
+    if patch.recurring.is_some() && !effective_done(&raw, now_ms, tz_offset_min) {
+        raw.done = false;
+        raw.done_at = None;
+    }
     if let Some(title) = patch.title {
         raw.title = clean_title(&title)?;
     }
@@ -561,7 +572,7 @@ mod tests {
         assert!(add(&conn, new("   "), NOW).is_err());
         let id = add(&conn, new("a"), NOW).unwrap();
         let patch = TaskPatch { title: Some(" ".into()), ..Default::default() };
-        assert!(update(&conn, &id, patch, NOW).is_err());
+        assert!(update(&conn, &id, patch, NOW, 0).is_err());
     }
 
     #[test]
@@ -573,9 +584,9 @@ mod tests {
         let bitti = add(&conn, new("bitti"), NOW).unwrap();
         let _gunluk = add(&conn, recurring("günlük", "daily"), NOW).unwrap();
 
-        update(&conn, &sonra, with_deadline("20.12.2026 10:00"), NOW).unwrap();
-        update(&conn, &once, with_deadline("01.12.2026 10:00"), NOW).unwrap();
-        update(&conn, &bitti, done(true), NOW).unwrap();
+        update(&conn, &sonra, with_deadline("20.12.2026 10:00"), NOW, 0).unwrap();
+        update(&conn, &once, with_deadline("01.12.2026 10:00"), NOW, 0).unwrap();
+        update(&conn, &bitti, done(true), NOW, 0).unwrap();
         clear_positions(&conn);
 
         let tasks = list(&conn, NOW, 0).unwrap();
@@ -586,9 +597,9 @@ mod tests {
     fn yeni_gorev_en_uste_girer_deadline_sirayi_degistirmez() {
         let conn = db();
         let a = add(&conn, new("a"), NOW).unwrap();
-        update(&conn, &a, with_deadline("01.12.2026 10:00"), NOW).unwrap();
+        update(&conn, &a, with_deadline("01.12.2026 10:00"), NOW, 0).unwrap();
         let b = add(&conn, new("b"), NOW).unwrap();
-        update(&conn, &b, with_deadline("20.12.2026 10:00"), NOW).unwrap();
+        update(&conn, &b, with_deadline("20.12.2026 10:00"), NOW, 0).unwrap();
         add(&conn, new("c"), NOW).unwrap();
         assert_eq!(titles(&list(&conn, NOW, 0).unwrap()), ["c", "b", "a"]);
     }
@@ -598,7 +609,7 @@ mod tests {
         let conn = db();
         let eski = add(&conn, new("eski"), NOW).unwrap();
         let tarihli = add(&conn, new("tarihli"), NOW).unwrap();
-        update(&conn, &tarihli, with_deadline("01.12.2026 10:00"), NOW).unwrap();
+        update(&conn, &tarihli, with_deadline("01.12.2026 10:00"), NOW, 0).unwrap();
         clear_positions(&conn);
         let yeni = add(&conn, new("yeni"), NOW).unwrap();
         // eski sırasız (tarihli, eski), yeni sıralı → önce yeni
@@ -680,8 +691,8 @@ mod tests {
         let conn = db();
         let a = add(&conn, new("yarın yap"), NOW).unwrap();
         let b = add(&conn, new("tarihli"), NOW).unwrap();
-        update(&conn, &a, with_deadline("yarın akşam"), NOW).unwrap();
-        update(&conn, &b, with_deadline("05.05.2027"), NOW).unwrap();
+        update(&conn, &a, with_deadline("yarın akşam"), NOW, 0).unwrap();
+        update(&conn, &b, with_deadline("05.05.2027"), NOW, 0).unwrap();
         clear_positions(&conn);
 
         let tasks = list(&conn, NOW, 0).unwrap();
@@ -696,8 +707,8 @@ mod tests {
         let conn = db();
         let a = add(&conn, new("a"), NOW).unwrap();
         let b = add(&conn, new("b"), NOW).unwrap();
-        update(&conn, &a, done(true), 100).unwrap();
-        update(&conn, &b, done(true), 200).unwrap();
+        update(&conn, &a, done(true), 100, 0).unwrap();
+        update(&conn, &b, done(true), 200, 0).unwrap();
         assert_eq!(titles(&list(&conn, 300, 0).unwrap()), ["b", "a"]);
     }
 
@@ -705,8 +716,8 @@ mod tests {
     fn yapildi_geri_alinabilir() {
         let conn = db();
         let id = add(&conn, new("a"), NOW).unwrap();
-        update(&conn, &id, done(true), NOW).unwrap();
-        update(&conn, &id, done(false), NOW).unwrap();
+        update(&conn, &id, done(true), NOW, 0).unwrap();
+        update(&conn, &id, done(false), NOW, 0).unwrap();
         let t = &list(&conn, NOW, 0).unwrap()[0];
         assert!(!t.done);
         assert_eq!(t.done_at, None);
@@ -716,7 +727,7 @@ mod tests {
     fn gunluk_tekrarlayan_ertesi_gun_sifirlanir() {
         let conn = db();
         let id = add(&conn, recurring("su iç", "daily"), NOW).unwrap();
-        update(&conn, &id, done(true), ms("07.10.2026 12:00")).unwrap();
+        update(&conn, &id, done(true), ms("07.10.2026 12:00"), 0).unwrap();
 
         let ayni_gun = list(&conn, ms("07.10.2026 23:59"), 0).unwrap();
         assert!(ayni_gun[0].done);
@@ -729,7 +740,7 @@ mod tests {
         let conn = db();
         let id = add(&conn, recurring("çamaşır", "weekly"), NOW).unwrap();
         // 07.10.2026 çarşamba
-        update(&conn, &id, done(true), ms("07.10.2026 12:00")).unwrap();
+        update(&conn, &id, done(true), ms("07.10.2026 12:00"), 0).unwrap();
 
         assert!(list(&conn, ms("11.10.2026 23:00"), 0).unwrap()[0].done); // pazar
         assert!(!list(&conn, ms("12.10.2026 00:00"), 0).unwrap()[0].done); // pazartesi
@@ -740,7 +751,7 @@ mod tests {
         let conn = db();
         let id = add(&conn, recurring("a", "daily"), NOW).unwrap();
         // UTC+3: UTC 07.10 22:00 = yerel 08.10 01:00
-        update(&conn, &id, done(true), ms("07.10.2026 22:00")).unwrap();
+        update(&conn, &id, done(true), ms("07.10.2026 22:00"), 0).unwrap();
         let tz = -180;
         assert!(list(&conn, ms("08.10.2026 10:00"), tz).unwrap()[0].done);
         assert!(!list(&conn, ms("08.10.2026 21:00"), tz).unwrap()[0].done); // yerel 09.10 00:00
@@ -750,16 +761,16 @@ mod tests {
     fn tekrarlayan_gorevde_deadline_olmaz() {
         let conn = db();
         let id = add(&conn, new("a"), NOW).unwrap();
-        update(&conn, &id, with_deadline("01.01.2027"), NOW).unwrap();
+        update(&conn, &id, with_deadline("01.01.2027"), NOW, 0).unwrap();
         let patch = TaskPatch { recurring: Some(true), ..Default::default() };
-        update(&conn, &id, patch, NOW).unwrap();
+        update(&conn, &id, patch, NOW, 0).unwrap();
 
         let t = &list(&conn, NOW, 0).unwrap()[0];
         assert!(t.recurring);
         assert_eq!(t.recurrence.as_deref(), Some("daily"));
         assert_eq!(t.deadline, "");
 
-        update(&conn, &id, with_deadline("02.02.2027"), NOW).unwrap();
+        update(&conn, &id, with_deadline("02.02.2027"), NOW, 0).unwrap();
         assert_eq!(list(&conn, NOW, 0).unwrap()[0].deadline, "");
     }
 
@@ -768,10 +779,37 @@ mod tests {
         let conn = db();
         let id = add(&conn, recurring("a", "weekly"), NOW).unwrap();
         let patch = TaskPatch { recurring: Some(false), ..Default::default() };
-        update(&conn, &id, patch, NOW).unwrap();
+        update(&conn, &id, patch, NOW, 0).unwrap();
         let t = &list(&conn, NOW, 0).unwrap()[0];
         assert!(!t.recurring);
         assert_eq!(t.recurrence, None);
+    }
+
+    #[test]
+    fn gecen_donemde_yapilan_gorev_tekrari_degisince_acik_kalir() {
+        let bugun = ms("08.10.2026 12:00");
+        for (recurring_now, period) in [(false, None), (true, Some("weekly".to_string()))] {
+            let conn = db();
+            let id = add(&conn, recurring("a", "daily"), NOW).unwrap();
+            update(&conn, &id, done(true), ms("07.10.2026 12:00"), 0).unwrap();
+            let patch = TaskPatch {
+                recurring: Some(recurring_now),
+                recurrence: period,
+                ..Default::default()
+            };
+            update(&conn, &id, patch, bugun, 0).unwrap();
+            assert!(!list(&conn, bugun, 0).unwrap()[0].done);
+        }
+    }
+
+    #[test]
+    fn bu_donem_yapilan_gorev_tekrari_degisince_yapilmis_kalir() {
+        let conn = db();
+        let id = add(&conn, recurring("a", "daily"), NOW).unwrap();
+        update(&conn, &id, done(true), NOW, 0).unwrap();
+        let patch = TaskPatch { recurring: Some(false), ..Default::default() };
+        update(&conn, &id, patch, NOW, 0).unwrap();
+        assert!(list(&conn, NOW, 0).unwrap()[0].done);
     }
 
     #[test]
@@ -780,7 +818,7 @@ mod tests {
         let id = add(&conn, new("a"), NOW).unwrap();
         let tags = vec!["#iş".into(), " iş ".into(), "".into(), "ev".into()];
         let patch = TaskPatch { tags: Some(tags), ..Default::default() };
-        update(&conn, &id, patch, NOW).unwrap();
+        update(&conn, &id, patch, NOW, 0).unwrap();
         assert_eq!(list(&conn, NOW, 0).unwrap()[0].tags, ["iş", "ev"]);
     }
 
@@ -796,7 +834,7 @@ mod tests {
             .unwrap();
         assert_eq!(sayi, 1);
         assert!(delete(&conn, &id, NOW).is_err());
-        assert!(update(&conn, &id, done(true), NOW).is_err());
+        assert!(update(&conn, &id, done(true), NOW, 0).is_err());
     }
 
     #[test]
@@ -805,7 +843,7 @@ mod tests {
         assert_eq!(pending_count(&conn).unwrap(), 0);
         let a = add(&conn, new("a"), NOW).unwrap();
         add(&conn, new("b"), NOW).unwrap();
-        update(&conn, &a, done(true), NOW).unwrap(); // aynı görev, hâlâ 2 görev
+        update(&conn, &a, done(true), NOW, 0).unwrap(); // aynı görev, hâlâ 2 görev
         assert_eq!(pending_count(&conn).unwrap(), 2);
     }
 
@@ -867,7 +905,7 @@ mod tests {
         let base = snapshot(&conn).unwrap();
         // senkron sürerken kullanıcı görevi düzenledi
         let edit = TaskPatch { title: Some("kullanıcı".into()), ..Default::default() };
-        update(&conn, &id, edit, 200).unwrap();
+        update(&conn, &id, edit, 200, 0).unwrap();
         apply_remote(&conn, &[remote_task(&id, "uzak", 300)], &base).unwrap();
         let t = &list(&conn, NOW, 0).unwrap()[0];
         assert_eq!(t.title, "kullanıcı");
@@ -892,7 +930,7 @@ mod tests {
         let b = add(&conn, new("b"), 100).unwrap();
         let merged = snapshot(&conn).unwrap();
         // senkron sürerken b değişti
-        update(&conn, &b, done(true), 200).unwrap();
+        update(&conn, &b, done(true), 200, 0).unwrap();
         mark_synced(&conn, &merged).unwrap();
         assert_eq!(pending_count(&conn).unwrap(), 1);
         let kalan: String = conn

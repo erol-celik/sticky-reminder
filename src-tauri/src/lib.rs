@@ -61,8 +61,8 @@ fn add_task(db: State<Db>, task: NewTask) -> Res<String> {
 }
 
 #[tauri::command]
-fn update_task(db: State<Db>, id: String, patch: TaskPatch) -> Res<()> {
-    with_conn(&db, |c| store::update(c, &id, patch, now_ms()))
+fn update_task(db: State<Db>, id: String, patch: TaskPatch, tz_offset_min: i64) -> Res<()> {
+    with_conn(&db, |c| store::update(c, &id, patch, now_ms(), tz_offset_min))
 }
 
 #[tauri::command]

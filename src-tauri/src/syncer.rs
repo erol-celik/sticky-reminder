@@ -220,8 +220,8 @@ mod tests {
         run(&b, &mut remote).unwrap();
 
         let rename = |t: &str| TaskPatch { title: Some(t.into()), ..Default::default() };
-        store::update(&a, &id, rename("a-surumu"), 300).unwrap();
-        store::update(&b, &id, rename("b-surumu"), 400).unwrap(); // daha yeni
+        store::update(&a, &id, rename("a-surumu"), 300, 0).unwrap();
+        store::update(&b, &id, rename("b-surumu"), 400, 0).unwrap(); // daha yeni
         run(&a, &mut remote).unwrap();
         run(&b, &mut remote).unwrap();
         run(&a, &mut remote).unwrap();

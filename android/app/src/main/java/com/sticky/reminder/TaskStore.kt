@@ -93,7 +93,7 @@ class TaskStore private constructor(context: Context) :
                 arrayOf(id),
             ).use { c -> if (c.moveToFirst()) rowOf(c) else null }
                 ?: throw NoSuchElementException("görev bulunamadı")
-            val updated = TaskLogic.applyPatch(current, patch, nowMs)
+            val updated = TaskLogic.applyPatch(current, patch, nowMs, utcOffsetMin(nowMs))
             db.update("tasks", values(updated).apply { put("dirty", 1) }, "id = ?", arrayOf(id))
             db.setTransactionSuccessful()
         } finally {
